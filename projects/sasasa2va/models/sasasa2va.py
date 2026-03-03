@@ -50,7 +50,7 @@ class SaSaSa2VAModel(Sa2VAModel):
             num_points=num_points, 
             template=template, 
             arch_type=arch_type, 
-            preprocessor=preprocessor, 
+            # preprocessor=preprocessor, 
             training_bs=training_bs,
         )
 

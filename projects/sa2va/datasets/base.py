@@ -73,8 +73,8 @@ class Sa2VADatasetMixin:
             self.min_pixels_single = 512*28*28
             self.max_pixels_single = 2048*28*28
 
-            self.min_pixels_multi = 128*28*28
-            self.max_pixels_multi = 512*28*28
+            self.min_pixels_multi = 16*28*28
+            self.max_pixels_multi = 256*28*28
         else:
             self.patch_token = int((self.image_size // patch_size) ** 2 * (self.downsample_ratio ** 2))
     

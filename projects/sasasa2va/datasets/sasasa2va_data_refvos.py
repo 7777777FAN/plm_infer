@@ -2,6 +2,7 @@ import os
 from typing import Literal
 import pickle
 
+import re
 import torch
 import numpy as np
 import copy
@@ -32,7 +33,7 @@ class SaSaSa2VARefVOS(Sa2VABaseDataset):
                  dataset_type: Literal['default', 'refytvos', 'refsav']='default',
                  **kwargs):
         
-        assert preprocessor is None
+        # assert preprocessor is None
         # Initialize base class
         super().__init__(
             tokenizer=tokenizer,
@@ -160,7 +161,44 @@ class SaSaSa2VARefVOS(Sa2VABaseDataset):
         ret_masks = torch.from_numpy(ret_masks)
         ret_masks = ret_masks.flatten(0, 1)
         return ret_masks
+    
+    def _expand_video_tokens(self, conversations, num_frame_tokens, num_total_tokens: int):
+        """
+        Expand video tokens for architectures that need post-processing (like qwen).
+        
+        Args:
+            conversations: Processed conversations
+            num_frame_tokens: Tokens per frame
+            num_total_tokens: Total video tokens
+            
+        Returns:
+            Updated conversations with expanded tokens
+        """
+        if conversations and self.arch_type == 'qwen' and hasattr(self, 'patch_token') and self.patch_token == 1:
+            # For qwen, expand the single tokens to frame tokens
+            input_str = conversations[0]['input']
+            if not isinstance(num_frame_tokens, list):
+                input_str = input_str.replace(self.IMG_CONTEXT_TOKEN, self.IMG_CONTEXT_TOKEN * num_frame_tokens)
+            else:
+                assert len(num_frame_tokens) == input_str.count(self.IMG_CONTEXT_TOKEN), \
+                    f"num frames: {len(num_frame_tokens)} mismatch for num image tokens: {input_str.count(self.IMG_CONTEXT_TOKEN)}"
+                counts = num_frame_tokens[:]   # 保留原始列表
+                idx = [0]  # 用可变容器记录索引
 
+                def repl(m):
+                    if idx[0] >= len(counts):
+                        return m.group(0)  # 若多余出现则不变
+                    n = counts[idx[0]]
+                    idx[0] += 1
+                    return self.IMG_CONTEXT_TOKEN * n
+                # 只替换前 len(counts) 次出现的占位符
+                input_str = re.sub(re.escape(self.IMG_CONTEXT_TOKEN), repl, input_str, count=len(counts))
+            assert input_str.count(self.IMG_CONTEXT_TOKEN) == num_total_tokens, \
+                f"Token count mismatch: expected {num_total_tokens}, got {input_str.count(self.IMG_CONTEXT_TOKEN)}"
+            conversations[0]['input'] = input_str
+
+        return conversations
+    
     def prepare_data(self, index):
         """Prepare data for a given index using unified base class methods."""
         index = index % self.real_len()
@@ -223,47 +261,47 @@ class SaSaSa2VARefVOS(Sa2VABaseDataset):
             out_data_dict['masks'] = data_dict['masks']
 
         if data_dict.get('images', None) is not None:
-            try:
-                # Load images from paths
-                if self.dataset_type in ['default', 'refytvos']:
-                    images = []
-                    for img_path in data_dict['images']:
-                        full_img_path = os.path.join(self.image_folder, img_path)
-                        image = self._read_image(full_img_path)
-                        if image is None:
-                            raise Exception(f"Failed to read image: {full_img_path}")
-                        images.append(image)
-                else:
-                    assert self.dataset_type == 'refsav'
-                    images = [opencvimg_to_pil(img) for img in data_dict['images']]
-                    
-                # Process multiple images using base class method
-                image_data = self.process_multiple_images(images)
-                out_data_dict.update(image_data)
+            # try:
+            # Load images from paths
+            if self.dataset_type in ['default', 'refytvos']:
+                images = []
+                for img_path in data_dict['images']:
+                    full_img_path = os.path.join(self.image_folder, img_path)
+                    image = self._read_image(full_img_path)
+                    if image is None:
+                        raise Exception(f"Failed to read image: {full_img_path}")
+                    images.append(image)
+            else:
+                assert self.dataset_type == 'refsav'
+                images = [opencvimg_to_pil(img) for img in data_dict['images']]
                 
-                # Create video token string
-                num_frames = len(out_data_dict["pixel_values"])
-                image_token_str = self._create_token_string(image_data['num_image_tokens'], num_frames)
-                
-                # Process conversations using unified method
-                conversations = self._process_conversations_for_encoding(
-                    data_dict['conversations'], image_token_str, is_video=True
+            # Process multiple images using base class method
+            image_data = self.process_multiple_images(images)
+            out_data_dict.update(image_data)
+            
+            # Create video token string
+            # num_frames = len(out_data_dict["pixel_values"])   # sasasa2va
+            num_frames = len(images)
+            image_token_str = self._create_token_string(image_data['num_image_tokens'], num_frames)
+            
+            # Process conversations using unified method
+            conversations = self._process_conversations_for_encoding(
+                data_dict['conversations'], image_token_str, is_video=True
+            )
+            
+            # Handle token expansion for qwen if needed
+            if self.arch_type == 'qwen' and 'num_frame_tokens' in image_data:
+                conversations = self._expand_video_tokens(
+                    conversations, image_data['num_frame_tokens'], image_data['num_image_tokens']
                 )
+            
+            # Get input/labels using base class method
+            token_dict = self.get_inputid_labels(conversations)
+            out_data_dict.update(token_dict)
                 
-                # Handle token expansion for qwen if needed
-                if self.arch_type == 'qwen' and 'num_frame_tokens' in image_data:
-                    # conversations = self._expand_video_tokens(
-                    #     conversations, image_data['num_frame_tokens'], image_data['num_image_tokens']
-                    # )
-                    raise NotImplementedError
-                
-                # Get input/labels using base class method
-                token_dict = self.get_inputid_labels(conversations)
-                out_data_dict.update(token_dict)
-                
-            except Exception as e:
-                print(f'Error processing images in SaSaSa2VA RefVOS dataset: {e}', flush=True)
-                return None
+            # except Exception as e:
+            #     print(f'Error processing images in SaSaSa2VA RefVOS dataset: {e}', flush=True)
+            #     return None
         else:
             # No images case
             conversations = self._process_conversations_for_encoding(data_dict['conversations'], None, is_video=True)
@@ -280,48 +318,58 @@ class SaSaSa2VARefVOS(Sa2VABaseDataset):
         pixel_values = []
         extra_pixel_values = []
         assert len(images) == 100 # TODO support other cases
+        assert self.preprocessor is not None    # divert from sasasa2va
         # Process each image
-        for i in range(0, len(images), 10):
-            clip_images = [image.convert("RGB") for image in images[i:i+10]]
-            assert len(clip_images) == 10
-            key_image = clip_images[0]
-            ori_width, ori_height = key_image.size
+        for i, image in enumerate(images):
+            image = image.convert('RGB')
+            ori_width, ori_height = image.size
             
             # Process for grounding if needed
             if hasattr(self, 'extra_image_processor') and self.extra_image_processor is not None:
-                g_image = np.array(key_image)
-                g_image = self.extra_image_processor.apply_image(g_image)
-                g_pixel_values = torch.from_numpy(g_image).permute(2, 0, 1).contiguous()
-                extra_pixel_values.append(g_pixel_values)
+                if i % 10 == 0:
+                    g_image = np.array(image)
+                    g_image = self.extra_image_processor.apply_image(g_image)
+                    g_pixel_values = torch.from_numpy(g_image).permute(2, 0, 1).contiguous()
+                    extra_pixel_values.append(g_pixel_values)
             
-            if self.preprocessor is None:
-                key_image = self.transformer(key_image)
-            pixel_values.append(key_image)
 
-            grid_images = clip_images[1:10]  
-
-            width, height = grid_images[0].size
-            grid = Image.new('RGB', (width * 3, height * 3))
-            for idx, image in enumerate(grid_images):
-                row = idx // 3
-                col = idx % 3
-                grid.paste(image, (col * width, row * height))
-
-            if self.preprocessor is None:
-                grid = self.transformer(grid)
+            if self.preprocessor is not None:
+                # Store images for batch processing
+                if i % 10 == 0:
+                    image = image.resize((448, 448))
+                else:
+                    image = image.resize((128, 128))    # TODO increase to 160?
+                pixel_values.append(image)
             else:
-                raise NotImplementedError
+                # Apply transforms immediately
+                transformed = self.transformer(image)
+                pixel_values.append(transformed)
+        # Process images based on preprocessor availability
+        if self.preprocessor is not None:
+            if self.arch_type == 'qwen':
+                merge_length = self.preprocessor.image_processor.merge_size ** 2
+                _data_dict = self.preprocessor.image_processor(
+                    images=pixel_values, min_pixels=self.min_pixels_multi, max_pixels=self.max_pixels_multi
+                )
+                num_frame_tokens = [int(x.prod() // merge_length) for x in _data_dict['image_grid_thw']]
+                num_frames = _data_dict['image_grid_thw'].shape[0]
+                num_total_tokens = sum(num_frame_tokens)
+                result.update(_data_dict)
+                result['num_frame_tokens'] = num_frame_tokens
+                result['num_frames'] = num_frames
+            elif self.arch_type == 'llava':
+                raise NotImplementedError("LLaVA preprocessor not implemented for multiple image mode")
+            else:
+                raise NotImplementedError(f"Preprocessor not implemented for {self.arch_type}")
+        else:
+            # sasasa2va legacy
+            pixel_values = torch.stack(pixel_values, dim=0)
+            assert len(pixel_values) == 20  # (n_f, 3, h, w)
+            result['pixel_values'] = pixel_values
+            num_total_tokens = len(pixel_values) * self.patch_token
 
-            pixel_values.append(grid)
-        
-        pixel_values = torch.stack(pixel_values, dim=0)
-        assert len(pixel_values) == 20  # (n_f, 3, h, w)
-        result['pixel_values'] = pixel_values
-        num_total_tokens = len(pixel_values) * self.patch_token
-
-        assert extra_pixel_values
         result['g_pixel_values'] = extra_pixel_values
-        assert len(extra_pixel_values) == 10
+        assert len(extra_pixel_values) == 10, f"Expect len(extra_pixel_values) == 10, but got {len(extra_pixel_values)}"
         
         result['num_image_tokens'] = num_total_tokens
         return result
