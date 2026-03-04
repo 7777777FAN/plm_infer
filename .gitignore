@@ -125,6 +125,7 @@ OUTPUT/
 log*.txt
 DEV_README.md
 tmp_data/
+.sa3va
 
 # Pytorch
 *.pth

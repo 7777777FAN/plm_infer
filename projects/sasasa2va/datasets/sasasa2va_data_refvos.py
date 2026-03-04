@@ -261,47 +261,47 @@ class SaSaSa2VARefVOS(Sa2VABaseDataset):
             out_data_dict['masks'] = data_dict['masks']
 
         if data_dict.get('images', None) is not None:
-            # try:
-            # Load images from paths
-            if self.dataset_type in ['default', 'refytvos']:
-                images = []
-                for img_path in data_dict['images']:
-                    full_img_path = os.path.join(self.image_folder, img_path)
-                    image = self._read_image(full_img_path)
-                    if image is None:
-                        raise Exception(f"Failed to read image: {full_img_path}")
-                    images.append(image)
-            else:
-                assert self.dataset_type == 'refsav'
-                images = [opencvimg_to_pil(img) for img in data_dict['images']]
+            try:
+                # Load images from paths
+                if self.dataset_type in ['default', 'refytvos']:
+                    images = []
+                    for img_path in data_dict['images']:
+                        full_img_path = os.path.join(self.image_folder, img_path)
+                        image = self._read_image(full_img_path)
+                        if image is None:
+                            raise Exception(f"Failed to read image: {full_img_path}")
+                        images.append(image)
+                else:
+                    assert self.dataset_type == 'refsav'
+                    images = [opencvimg_to_pil(img) for img in data_dict['images']]
+                    
+                # Process multiple images using base class method
+                image_data = self.process_multiple_images(images)
+                out_data_dict.update(image_data)
                 
-            # Process multiple images using base class method
-            image_data = self.process_multiple_images(images)
-            out_data_dict.update(image_data)
-            
-            # Create video token string
-            # num_frames = len(out_data_dict["pixel_values"])   # sasasa2va
-            num_frames = len(images)
-            image_token_str = self._create_token_string(image_data['num_image_tokens'], num_frames)
-            
-            # Process conversations using unified method
-            conversations = self._process_conversations_for_encoding(
-                data_dict['conversations'], image_token_str, is_video=True
-            )
-            
-            # Handle token expansion for qwen if needed
-            if self.arch_type == 'qwen' and 'num_frame_tokens' in image_data:
-                conversations = self._expand_video_tokens(
-                    conversations, image_data['num_frame_tokens'], image_data['num_image_tokens']
+                # Create video token string
+                # num_frames = len(out_data_dict["pixel_values"])   # sasasa2va
+                num_frames = len(images)
+                image_token_str = self._create_token_string(image_data['num_image_tokens'], num_frames)
+                
+                # Process conversations using unified method
+                conversations = self._process_conversations_for_encoding(
+                    data_dict['conversations'], image_token_str, is_video=True
                 )
-            
-            # Get input/labels using base class method
-            token_dict = self.get_inputid_labels(conversations)
-            out_data_dict.update(token_dict)
                 
-            # except Exception as e:
-            #     print(f'Error processing images in SaSaSa2VA RefVOS dataset: {e}', flush=True)
-            #     return None
+                # Handle token expansion for qwen if needed
+                if self.arch_type == 'qwen' and 'num_frame_tokens' in image_data:
+                    conversations = self._expand_video_tokens(
+                        conversations, image_data['num_frame_tokens'], image_data['num_image_tokens']
+                    )
+                
+                # Get input/labels using base class method
+                token_dict = self.get_inputid_labels(conversations)
+                out_data_dict.update(token_dict)
+                
+            except Exception as e:
+                print(f'Error processing images in SaSaSa2VA RefVOS dataset: {e}', flush=True)
+                return None
         else:
             # No images case
             conversations = self._process_conversations_for_encoding(data_dict['conversations'], None, is_video=True)

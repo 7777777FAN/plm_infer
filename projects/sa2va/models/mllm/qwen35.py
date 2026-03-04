@@ -48,7 +48,8 @@ class Qwen35(BaseModel):
         self.model: Qwen3_5ForConditionalGeneration = Qwen3_5ForConditionalGeneration.from_pretrained(
             model_path,
             dtype=torch.bfloat16,
-            attn_implementation="flash_attention_2",
+            # attn_implementation="flash_attention_2",
+            # attn_implementation="xformers",
             trust_remote_code=True
         )
 
