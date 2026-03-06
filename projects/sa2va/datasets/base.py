@@ -75,6 +75,9 @@ class Sa2VADatasetMixin:
 
             self.min_pixels_multi = 16*28*28
             self.max_pixels_multi = 256*28*28
+        elif self.arch_type == 'plm':
+            self.patch_token = int((self.image_size // patch_size) ** 2 * (self.downsample_ratio ** 2))
+            self.small_patch_token = int((140 // patch_size) ** 2 * (self.downsample_ratio ** 2))
         else:
             self.patch_token = int((self.image_size // patch_size) ** 2 * (self.downsample_ratio ** 2))
     
@@ -84,7 +87,7 @@ class Sa2VADatasetMixin:
         if special_tokens is not None:
             self.tokenizer.add_tokens(special_tokens, special_tokens=True)
     
-    def _init_image_processor(self, preprocessor_config=None):
+    def _init_image_processor(self, preprocessor_config=None, special_tokens=None):
         """Initialize image processor/transformer."""
         if preprocessor_config is None:
             self.transformer = T.Compose([
@@ -97,6 +100,8 @@ class Sa2VADatasetMixin:
         else:
             self.transformer = None
             self.preprocessor = BUILDER.build(preprocessor_config)
+            if special_tokens is not None:
+                self.preprocessor.tokenizer.add_tokens(special_tokens, special_tokens=True)
     
     def _init_extra_image_processor(self, extra_image_processor_config=None):
         """Initialize extra image processor for grounding."""
@@ -471,7 +476,7 @@ class Sa2VABaseDataset(Dataset, Sa2VADatasetMixin):
         
         # Initialize processors
         self._init_tokenizer(tokenizer, special_tokens)
-        self._init_image_processor(preprocessor)
+        self._init_image_processor(preprocessor, special_tokens)
         self._init_extra_image_processor(extra_image_processor)
         self._setup_system_prompt()
     

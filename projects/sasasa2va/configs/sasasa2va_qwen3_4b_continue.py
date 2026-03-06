@@ -32,7 +32,7 @@ pretrained_pth = None
 
 # Data
 template = "qwen_chat"
-prompt_template = PROMPT_TEMPLATE.internlm2_chat
+prompt_template = PROMPT_TEMPLATE.qwen_chat
 max_length = 12288
 
 # Scheduler & Optimizer

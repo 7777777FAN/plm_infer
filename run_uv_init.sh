@@ -17,6 +17,7 @@ uv pip install pycocotools
 uv pip install bitsandbytes==0.49.2
 
 uv pip install transformers==5.2.0
+uv pip install wheel packaging
 uv pip install --no-build-isolation flash-linear-attention causal_conv1d==1.6.0
 
 

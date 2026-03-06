@@ -49,7 +49,7 @@ class Qwen35(BaseModel):
             model_path,
             dtype=torch.bfloat16,
             # attn_implementation="flash_attention_2",
-            # attn_implementation="xformers",
+            # attn_implementation="sdpa",
             trust_remote_code=True
         )
 
@@ -91,7 +91,8 @@ class Qwen35(BaseModel):
         print_log(f'{self.__class__.__name__}:add_special_tokens [Before] The total number of tokens is now {len(tokenizer)}', logger='current')
         num_new_tokens = tokenizer.add_tokens(special_tokens, special_tokens=True)
         if num_new_tokens > 0:
-            self.model.resize_token_embeddings(len(tokenizer))
+            # self.model.resize_token_embeddings(len(tokenizer), pad_to_multiple_of=256, mean_resizing=True)
+            self.model.resize_token_embeddings(len(tokenizer), mean_resizing=True)
             print_log(f'{self.__class__.__name__}:add_special_tokens Added {num_new_tokens} special tokens', logger='current')
             print_log(f'{self.__class__.__name__}:add_special_tokens [After] The total number of tokens is now {len(tokenizer)}', logger='current')
         self.tokenizer = tokenizer
@@ -114,7 +115,8 @@ class Qwen35(BaseModel):
                               use_activation_checkpointing=True):
         lora_config = self._parse_lora_config(lora_config)
         self.model = prepare_model_for_kbit_training(self.model, use_activation_checkpointing)
-        if lora_config.target_modules is None:
+        if lora_config.target_modules is None or \
+            (len(lora_config.target_modules)==2 and sorted(['lm_head', 'embed_tokens'])==sorted(lora_config.target_modules)):
             _target_modules = []
             for name, module in self.model.language_model.named_modules():
                 if isinstance(module, torch.nn.Linear):
@@ -206,7 +208,6 @@ if __name__ == "__main__":
             bias='none',
             task_type='CAUSAL_LM',
             modules_to_save=['lm_head', 'embed_tokens'],
-            target_modules=None,
         ),
     )
 

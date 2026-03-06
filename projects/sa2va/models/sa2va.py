@@ -32,7 +32,7 @@ class Sa2VAModel(BaseModel):
                  num_points=12544,
                  template=None,
                  # for arch selection
-                 arch_type:Literal['intern_vl', 'qwen', 'llava']='intern_vl',
+                 arch_type:Literal['intern_vl', 'qwen', 'llava', 'plm']='intern_vl',
                  # ext
                  # preprocessor=None,
                  # bs
@@ -52,7 +52,8 @@ class Sa2VAModel(BaseModel):
             image_processor = AutoImageProcessor.from_pretrained(mllm['model_path'], trust_remote_code=True)
             video_processor = AutoVideoProcessor.from_pretrained(mllm['model_path'], trust_remote_code=True)
             self.mllm._init_processor(image_processor, video_processor)
-
+        elif arch_type == 'plm':
+            self.mllm._init_processor(special_tokens)
         self.grounding_encoder = BUILDER.build(grounding_encoder)
         self.grounding_encoder.requires_grad_(False)
         if not frozen_sam2_decoder:
@@ -104,6 +105,9 @@ class Sa2VAModel(BaseModel):
 
         if self.mllm.use_llm_lora:
             self.mllm.manual_prepare_llm_for_lora()
+        if self.arch_type == 'plm':
+            self.mllm.check_vocab()
+        
 
         # Print gradient status of all weights in self.mllm.model.base_model.model
         print("\n" + "="*80)
@@ -142,6 +146,8 @@ class Sa2VAModel(BaseModel):
     def _add_special_tokens(self, tokenizer, special_tokens):
         self.mllm.add_special_tokens(tokenizer, special_tokens)
         self.seg_token_idx = tokenizer("[SEG]", add_special_tokens=False).input_ids[0] # required to make add_special_tokens to be False to avoid <bos> or <eos>
+        # self.seg_token_idx = tokenizer("ãĤģãģ§ãģ¨ãģĨãģĶãģĸãģĦãģ¾ãģĻ", add_special_tokens=False).input_ids[0] # required to make add_special_tokens to be False to avoid <bos> or <eos>
+        
 
     def load_state_dict(self, state_dict, strict: bool = True, assign: bool = False):
         return super().load_state_dict(state_dict, strict, assign)

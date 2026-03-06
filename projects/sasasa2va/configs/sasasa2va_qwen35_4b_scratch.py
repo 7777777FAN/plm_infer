@@ -2,7 +2,7 @@ from mmengine.hooks import (CheckpointHook, DistSamplerSeedHook, IterTimerHook,
                             LoggerHook, ParamSchedulerHook)
 from mmengine.optim import AmpOptimWrapper, CosineAnnealingLR, LinearLR
 from torch.optim import AdamW
-from transformers import AutoTokenizer, Qwen3VLProcessor
+from transformers import AutoTokenizer, Qwen3VLProcessor, AutoProcessor
 
 from xtuner.dataset.samplers import LengthGroupedSampler
 from xtuner.engine.runner import TrainLoop
@@ -53,7 +53,8 @@ warmup_ratio = 0.05
 save_steps = 1000
 save_total_limit = 4  # Maximum checkpoints to keep (-1 means unlimited)
 
-special_tokens = ['[SEG]', '<p>', '</p>', '<vp>', '</vp>']
+special_tokens = ['[SEG]']
+# special_tokens = ['ãĤģãģ§ãģ¨ãģĨãģĶãģĸãģĦãģ¾ãģĻ']
 
 tokenizer = dict(
     type=AutoTokenizer.from_pretrained,
@@ -83,8 +84,8 @@ model = dict(
         freeze_visual_encoder=True,
         llm_lora=dict(
             type=LoraConfig,
-            r=128,
-            lora_alpha=256,
+            r=32,
+            lora_alpha=64,
             lora_dropout=0.05,
             bias='none',
             task_type='CAUSAL_LM',
@@ -127,63 +128,63 @@ sa2va_default_dataset_configs=dict(
     max_length=max_length,
     arch_type='qwen',
     preprocessor=dict(
-        type=Qwen3VLProcessor.from_pretrained,
+        type=AutoProcessor.from_pretrained,
         pretrained_model_name_or_path=path,
         trust_remote_code=True,
     )
 )
 
 ######################### ImageRefSeg ##################################
-RES_ROOT = DATA_ROOT + 'ref_seg/'
-sasasa2va_data_01_refseg_configs = [
-    dict(
-        type=Sa2VA01RefSeg,
-        name='RefCOCO',
-        data_root=RES_ROOT + 'refcoco',
-        data_prefix=dict(img_path='coco2014/train2014/'),
-        ann_file='instances.json',
-        split_file='refs(unc).p',
-        num_classes_per_sample=5,
-        repeats=5,
-        **sa2va_default_dataset_configs,
-    ),
-    dict(
-        type=Sa2VA01RefSeg,
-        name='RefCOCO+',
-        data_root=RES_ROOT + 'refcoco+',
-        data_prefix=dict(img_path='coco2014/train2014/'),
-        ann_file='instances.json',
-        split_file='refs(unc).p',
-        num_classes_per_sample=5,
-        repeats=5,
-        **sa2va_default_dataset_configs,
-    ),
-    dict(
-        type=Sa2VA01RefSeg,
-        name='RefCOCOg',
-        data_root=RES_ROOT + 'refcocog',
-        data_prefix=dict(img_path='coco2014/train2014/'),
-        ann_file='instances.json',
-        split_file='refs(umd).p',
-        num_classes_per_sample=5,
-        repeats=4,
-        **sa2va_default_dataset_configs,
-    ),
-]
+# RES_ROOT = DATA_ROOT + 'ref_seg/'
+# sasasa2va_data_01_refseg_configs = [
+#     dict(
+#         type=Sa2VA01RefSeg,
+#         name='RefCOCO',
+#         data_root=RES_ROOT + 'refcoco',
+#         data_prefix=dict(img_path='coco2014/train2014/'),
+#         ann_file='instances.json',
+#         split_file='refs(unc).p',
+#         num_classes_per_sample=5,
+#         repeats=5,
+#         **sa2va_default_dataset_configs,
+#     ),
+#     dict(
+#         type=Sa2VA01RefSeg,
+#         name='RefCOCO+',
+#         data_root=RES_ROOT + 'refcoco+',
+#         data_prefix=dict(img_path='coco2014/train2014/'),
+#         ann_file='instances.json',
+#         split_file='refs(unc).p',
+#         num_classes_per_sample=5,
+#         repeats=5,
+#         **sa2va_default_dataset_configs,
+#     ),
+#     dict(
+#         type=Sa2VA01RefSeg,
+#         name='RefCOCOg',
+#         data_root=RES_ROOT + 'refcocog',
+#         data_prefix=dict(img_path='coco2014/train2014/'),
+#         ann_file='instances.json',
+#         split_file='refs(umd).p',
+#         num_classes_per_sample=5,
+#         repeats=4,
+#         **sa2va_default_dataset_configs,
+#     ),
+# ]
 
 ######################### VideoRefSeg ##################################
 sasasa2va_data_03_refvos_configs = [
-    dict(
-        type=SaSaSa2VARefVOS,
-        name='ReVOS',
-        image_folder=VIDEO_DATA_ROOT + 'revos/',
-        expression_file=VIDEO_DATA_ROOT + 'revos/' + 'meta_expressions_train_.json',
-        mask_file=VIDEO_DATA_ROOT + 'revos/' + 'mask_dict.json',
-        repeats=10,
-        dataset_type='default',
-        sampled_frames=100,
-        **sa2va_default_dataset_configs
-    ),
+    # dict(
+    #     type=SaSaSa2VARefVOS,
+    #     name='ReVOS',
+    #     image_folder=VIDEO_DATA_ROOT + 'revos/',
+    #     expression_file=VIDEO_DATA_ROOT + 'revos/' + 'meta_expressions_train_.json',
+    #     mask_file=VIDEO_DATA_ROOT + 'revos/' + 'mask_dict.json',
+    #     repeats=10,
+    #     dataset_type='default',
+    #     sampled_frames=100,
+    #     **sa2va_default_dataset_configs
+    # ),
     dict(
         type=SaSaSa2VARefVOS,
         name='MeVIS',
@@ -195,27 +196,27 @@ sasasa2va_data_03_refvos_configs = [
         sampled_frames=100,
         **sa2va_default_dataset_configs
     ),
-    dict(
-        type=SaSaSa2VARefVOS,
-        name='RefYTVOS',
-        image_folder=VIDEO_DATA_ROOT + 'rvos/train/JPEGImages/',
-        expression_file=VIDEO_DATA_ROOT + 'rvos/meta_expressions/train/meta_expressions.json',
-        mask_file=VIDEO_DATA_ROOT + 'rvos/mask_dict.pkl',
-        repeats=4,
-        dataset_type='refytvos',
-        sampled_frames=100,
-        **sa2va_default_dataset_configs
-    ),
-    dict(
-        type=SaSaSa2VARefVOS,
-        name='Ref-SAV',
-        image_folder=VIDEO_DATA_ROOT + 'sam_v_full/',
-        expression_file=VIDEO_DATA_ROOT + 'Ref-SAV.json',
-        repeats=4,
-        dataset_type='refsav',
-        sampled_frames=100,
-        **sa2va_default_dataset_configs
-    )
+    # dict(
+    #     type=SaSaSa2VARefVOS,
+    #     name='RefYTVOS',
+    #     image_folder=VIDEO_DATA_ROOT + 'rvos/train/JPEGImages/',
+    #     expression_file=VIDEO_DATA_ROOT + 'rvos/meta_expressions/train/meta_expressions.json',
+    #     mask_file=VIDEO_DATA_ROOT + 'rvos/mask_dict.pkl',
+    #     repeats=4,
+    #     dataset_type='refytvos',
+    #     sampled_frames=100,
+    #     **sa2va_default_dataset_configs
+    # ),
+    # dict(
+    #     type=SaSaSa2VARefVOS,
+    #     name='Ref-SAV',
+    #     image_folder=VIDEO_DATA_ROOT + 'sam_v_full/',
+    #     expression_file=VIDEO_DATA_ROOT + 'Ref-SAV.json',
+    #     repeats=4,
+    #     dataset_type='refsav',
+    #     sampled_frames=100,
+    #     **sa2va_default_dataset_configs
+    # )
 ]
 
 
@@ -263,7 +264,7 @@ sasasa2va_data_03_refvos_configs = [
 
 train_dataset = dict(
     type=ConcatDatasetSa2VA, datasets=[
-        *sasasa2va_data_01_refseg_configs,
+        # *sasasa2va_data_01_refseg_configs,
         *sasasa2va_data_03_refvos_configs,
         # *sa2va_data_05_gcg_configs,
     ]

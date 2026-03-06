@@ -6,4 +6,4 @@ from .sa2va_data_05_gcg import Sa2VA05GCGDataset
 from .sa2va_data_06_vp import Sa2VA06VPDataset
 from .sa2va_data_finetune import Sa2VAFinetuneDataset
 
-from .data_utils import sa2va_collect_fn
+from .data_utils import sa2va_collect_fn, perceptionlm_collate_fn
