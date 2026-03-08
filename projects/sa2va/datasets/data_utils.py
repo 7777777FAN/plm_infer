@@ -219,7 +219,7 @@ def perceptionlm_collate_fn(instances: Sequence[Dict],
             position_ids.append(torch.LongTensor(example['position_ids']))
         
         if has_image:
-            pixel_values.append(example['pixel_values'].squeeze())
+            pixel_values.append(example['pixel_values'].squeeze(1))
         if has_aspect_ratio:
             aspect_ratios.append(example['aspect_ratio'])
             bboxes.append(example['bboxes'])

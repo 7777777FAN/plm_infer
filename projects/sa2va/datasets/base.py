@@ -151,6 +151,11 @@ class Sa2VADatasetMixin:
                 _data_dict['pixel_values'] = np.stack(_data_dict['pixel_values'], axis=0)
                 _data_dict['pixel_values'] = torch.tensor(_data_dict['pixel_values'], dtype=torch.float)
                 num_image_tokens = _data_dict['pixel_values'].shape[0] * self.patch_token
+            elif self.arch_type == 'plm':
+                pixel_values = [image.resize((self.image_size, self.image_size))]
+                num_image_tokens = len(pixel_values) * self.patch_token
+                _data_dict = {}
+                _data_dict['pixel_values'] = pixel_values   # raw PIL image
             else:
                 raise NotImplementedError(f"Preprocessor not implemented for {self.arch_type}")
             result.update(_data_dict)

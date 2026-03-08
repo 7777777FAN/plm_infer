@@ -141,8 +141,6 @@ class PLM(BaseModel):
                               lora_config,
                               use_activation_checkpointing=True):
         lora_config = self._parse_lora_config(lora_config)
-        self.model.add_adapter(lora_config)
-        self.model.enable_adapters()
         self.model = prepare_model_for_kbit_training(self.model, use_activation_checkpointing)
         if lora_config.target_modules is None:
             _target_modules = []

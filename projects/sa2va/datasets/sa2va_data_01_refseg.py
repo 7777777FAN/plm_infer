@@ -24,7 +24,7 @@ class Sa2VA01RefSeg(RefCocoDataset, Sa2VABaseDataset):
                  max_length=2048,
                  num_classes_per_sample=3,
                  single_image_mode=False,
-                 arch_type: Literal['intern_vl', 'qwen'] = 'intern_vl',
+                 arch_type: Literal['intern_vl', 'qwen', 'plm'] = 'intern_vl',
                  preprocessor=None,
                  repeats:int = 1,
                  name: str = 'Sa2VA01RefSeg',
@@ -103,6 +103,62 @@ class Sa2VA01RefSeg(RefCocoDataset, Sa2VABaseDataset):
         })
         return ann_info
 
+    def _cvt_gpt_to_plm_style(self, conversation, images):
+        # base64_images = self._cvt_img_to_base64(images)
+        messages = []
+        start = 0
+        role_2_new_role = {'system': 'system', 'human': 'user', 'gpt': 'assistant'}
+        for i, turn in enumerate(conversation):
+            role = turn['from']
+            value = turn['value']
+            if role == 'system':
+                start = 1
+            content_list = []
+            if start==i and role == 'human':
+                assert '<image>\n' in value, '不能没有图像输入'
+                value.replace('<image>\n', '')
+                for image in images:
+                    content_list.append({
+                        "type": "image",
+                        "image": image
+                    })
+            content_list.append({
+                "type": "text",
+                "text": value
+            })
+            message = {
+                "role": role_2_new_role[role],
+                "content": content_list
+            }
+            messages.append(message)
+        return messages
+    
+    def parse_label(self,labels):
+
+        start_tokens = torch.tensor([128006, 78191, 128007, 271], device=labels.device)  # 起始
+        end_token = 128009  # 终止
+
+        labels = labels.clone()
+        mask = torch.full_like(labels, fill_value=-100)
+
+        i = 0
+        while i < len(labels):
+            # 找到 start pattern
+            if i + len(start_tokens) <= len(labels) and torch.equal(labels[i:i+len(start_tokens)], start_tokens):
+                start = i + len(start_tokens)  # 跳过 start specials
+                try:
+                    end = (labels[start:] == end_token).nonzero(as_tuple=True)[0][0].item() + start
+                except IndexError:
+                    break  # 没找到终止符
+                # 保留 [start:end] + end 本身
+                if end >= start:
+                    mask[start:end+1] = labels[start:end+1]
+                i = end + 1
+            else:
+                i += 1
+
+        return mask
+    
     def prepare_data(self, index):
         data_dict = super().prepare_data(index)
         data_dict = self._parse_annotations(data_dict)
@@ -123,11 +179,40 @@ class Sa2VA01RefSeg(RefCocoDataset, Sa2VABaseDataset):
             image_data = self._process_single_image(image, self.single_image_mode)
             out_data_dict.update(image_data)
             
-            # Create image token string and get input/labels
-            image_token_str = self._create_image_token_string(image_data['num_image_tokens'])
-            conversation = self._process_conversations_for_encoding(data_dict['conversations'], image_token_str)
-            token_dict = self.get_inputid_labels(conversation)
-            out_data_dict.update(token_dict)
+            if self.arch_type == 'plm':
+                # map gpt format to qwen style conversation
+                messages = self._cvt_gpt_to_plm_style(data_dict['conversations'], image_data['pixel_values'])
+                # apply_chat_template
+                inputs = self.preprocessor.apply_chat_template(
+                    messages,
+                    add_generation_prompt=True,
+                    tokenize=True,
+                    return_tensors="pt",
+                    return_dict=True,
+                    images_kwargs={
+                        'vision_input_type': None,
+                        'tile_size': self.image_size    # 448
+                    }
+                )
+
+                pixel_values = inputs["pixel_values"]
+                input_ids = inputs["input_ids"].squeeze(0)
+                labels = inputs["input_ids"].squeeze(0).clone()
+                labels = self.parse_label(labels)
+                attention_mask = inputs["attention_mask"].squeeze(0)
+
+                out_data_dict.update(dict(
+                    input_ids=input_ids,
+                    labels=labels,
+                    attention_mask=attention_mask,
+                    pixel_values=pixel_values,
+                ))
+            else:
+                # Create image token string and get input/labels
+                image_token_str = self._create_image_token_string(image_data['num_image_tokens'])
+                conversation = self._process_conversations_for_encoding(data_dict['conversations'], image_token_str)
+                token_dict = self.get_inputid_labels(conversation)
+                out_data_dict.update(token_dict)
         else:
             conversation = self._process_conversations_for_encoding(data_dict['conversations'], None)
             token_dict = self.get_inputid_labels(conversation)
