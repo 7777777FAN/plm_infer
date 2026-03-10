@@ -420,66 +420,67 @@ class SaSaSa2VARefVOS(Sa2VABaseDataset):
         assert len(images) == 100 # TODO support other cases
         assert self.preprocessor is not None    # divert from sasasa2va
         # Process each image
-        # for i, image in enumerate(images):
-        #     image = image.convert('RGB')
-        #     ori_width, ori_height = image.size
-            
-        #     # Process for grounding if needed
-        #     if hasattr(self, 'extra_image_processor') and self.extra_image_processor is not None:
-        #         if i % 10 == 0:
-        #             g_image = np.array(image)
-        #             g_image = self.extra_image_processor.apply_image(g_image)
-        #             g_pixel_values = torch.from_numpy(g_image).permute(2, 0, 1).contiguous()
-        #             extra_pixel_values.append(g_pixel_values)
-            
+        if self.arch_type == 'qwen':    # for qwen like models
+            for i, image in enumerate(images):
+                image = image.convert('RGB')
+                ori_width, ori_height = image.size
+                
+                # Process for grounding if needed
+                if hasattr(self, 'extra_image_processor') and self.extra_image_processor is not None:
+                    if i % 10 == 0:
+                        g_image = np.array(image)
+                        g_image = self.extra_image_processor.apply_image(g_image)
+                        g_pixel_values = torch.from_numpy(g_image).permute(2, 0, 1).contiguous()
+                        extra_pixel_values.append(g_pixel_values)
+                
+                if self.preprocessor is not None:
+                    # Store images for batch processing
+                    if i % 10 == 0:
+                        image = image.resize((448, 448))
+                    else:
+                        if self.arch_type == 'plm' or self.arch_type == 'intern_vl':
+                            image = image.resize((140, 160))
+                        else:
+                            image = image.resize((160, 160))
+                    pixel_values.append(image)
+                else:
+                    # Apply transforms immediately
+                    transformed = self.transformer(image)
+                    pixel_values.append(transformed)
+        else:   # for internvl-like models such as plm
+            for i in range(0, len(images), 10):
+                clip_images = [image.convert("RGB") for image in images[i:i+10]]
+                assert len(clip_images) == 10
+                key_image = clip_images[0]
+                ori_width, ori_height = key_image.size
+                
+                # Process for grounding if needed
+                if hasattr(self, 'extra_image_processor') and self.extra_image_processor is not None:
+                    g_image = np.array(key_image)
+                    g_image = self.extra_image_processor.apply_image(g_image)
+                    g_pixel_values = torch.from_numpy(g_image).permute(2, 0, 1).contiguous()
+                    extra_pixel_values.append(g_pixel_values)
+                
+                if self.preprocessor is None:
+                    key_image = self.transformer(key_image)
+                else:
+                    key_image = key_image.resize((self.image_size, self.image_size))
+                pixel_values.append(key_image)
 
-        #     if self.preprocessor is not None:
-        #         # Store images for batch processing
-        #         if i % 10 == 0:
-        #             image = image.resize((448, 448))
-        #         else:
-        #             if self.arch_type == 'plm' or self.arch_type == 'intern_vl':
-        #                 image = image.resize((140, 140))
-        #             else:
-        #                 image = image.resize((128, 128))
-        #         pixel_values.append(image)
-        #     else:
-        #         # Apply transforms immediately
-        #         transformed = self.transformer(image)
-        #         pixel_values.append(transformed)
-        for i in range(0, len(images), 10):
-            clip_images = [image.convert("RGB") for image in images[i:i+10]]
-            assert len(clip_images) == 10
-            key_image = clip_images[0]
-            ori_width, ori_height = key_image.size
-            
-            # Process for grounding if needed
-            if hasattr(self, 'extra_image_processor') and self.extra_image_processor is not None:
-                g_image = np.array(key_image)
-                g_image = self.extra_image_processor.apply_image(g_image)
-                g_pixel_values = torch.from_numpy(g_image).permute(2, 0, 1).contiguous()
-                extra_pixel_values.append(g_pixel_values)
-            
-            if self.preprocessor is None:
-                key_image = self.transformer(key_image)
-            else:
-                key_image = key_image.resize((self.image_size, self.image_size))
-            pixel_values.append(key_image)
+                grid_images = clip_images[1:10]  
 
-            grid_images = clip_images[1:10]  
+                width, height = grid_images[0].size
+                grid = Image.new('RGB', (width * 3, height * 3))
+                for idx, image in enumerate(grid_images):
+                    row = idx // 3
+                    col = idx % 3
+                    grid.paste(image, (col * width, row * height))
 
-            width, height = grid_images[0].size
-            grid = Image.new('RGB', (width * 3, height * 3))
-            for idx, image in enumerate(grid_images):
-                row = idx // 3
-                col = idx % 3
-                grid.paste(image, (col * width, row * height))
-
-            if self.preprocessor is None:
-                grid = self.transformer(grid)
-            else:
-                grid = grid.resize((self.image_size, self.image_size))
-            pixel_values.append(grid)
+                if self.preprocessor is None:
+                    grid = self.transformer(grid)
+                else:
+                    grid = grid.resize((self.image_size, self.image_size))
+                pixel_values.append(grid)
 
         # Process images based on preprocessor availability
         if self.preprocessor is not None:

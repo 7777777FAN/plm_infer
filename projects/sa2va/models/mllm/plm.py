@@ -145,7 +145,7 @@ class PLM(BaseModel):
         if lora_config.target_modules is None:
             _target_modules = []
             for name, module in self.model.model.language_model.named_modules():
-                if isinstance(module, torch.nn.Linear):
+                if isinstance(module, torch.nn.Linear) and not any([x in name for x in ['lm_head', 'embed_tokens']]):
                     _target_modules.append('language_model.' + name)
             lora_config.target_modules = _target_modules
         self.model = get_peft_model(self.model, lora_config)

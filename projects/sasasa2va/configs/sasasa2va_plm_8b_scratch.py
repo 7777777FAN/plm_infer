@@ -92,6 +92,7 @@ model = dict(
             lora_dropout=0.05,
             bias='none',
             task_type='CAUSAL_LM',
+            modules_to_save=['lm_head', 'embed_tokens'],
             target_modules=None,
             # target_modules=[
             #     "down_proj",
