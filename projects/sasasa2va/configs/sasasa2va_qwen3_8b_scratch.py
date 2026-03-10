@@ -25,7 +25,7 @@ from projects.sa2va.models.mllm.qwen3vl import Qwen3VL
 #                          PART 1  Settings                           #
 #######################################################################
 # Model
-path = '/mnt/bn/zilongdata-us/xiangtai/zt/godx/PixelEyes/pretrained_models/Qwen3-VL-8B-Instruct'
+path = '/data/pretrained_models/Qwen3-VL-8B-Instruct'
 # pretrained_pth = './pretrained/Sa2VA_pth/model_in25_26b.pth'
 pretrained_pth = None
 
@@ -51,7 +51,7 @@ warmup_ratio = 0.05
 save_steps = 1000
 save_total_limit = 4  # Maximum checkpoints to keep (-1 means unlimited)
 
-special_tokens = ['[SEG]']"""  """
+special_tokens = ['[SEG]']
 
 tokenizer = dict(
     type=AutoTokenizer.from_pretrained,

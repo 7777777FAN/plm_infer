@@ -11,7 +11,7 @@ from mmengine.model import BaseModule
 
 from vlm.utils import load_checkpoint_with_prefix, load_state_dict_to_model
 
-BASE_DIR = 'pretrained/sam2'
+BASE_DIR = '/data/pretrained_models/sam2'
 
 
 class SAM2TrainRunner(BaseModule):

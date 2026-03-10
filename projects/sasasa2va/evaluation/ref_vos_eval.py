@@ -10,7 +10,7 @@ import torch
 import torch.distributed
 import torch.utils.data
 import tqdm
-from transformers import AutoModel, AutoTokenizer
+from transformers import AutoModel, AutoTokenizer, AutoConfig, AutoProcessor
 
 from projects.sasasa2va.evaluation.dataset import RefVOSDataset
 from projects.sasasa2va.evaluation.utils import _init_dist_pytorch, _init_dist_slurm, get_dist_info, get_rank, collect_results_cpu
@@ -32,14 +32,20 @@ def mask_to_rle(mask):
     return rle
 
 
-def mask_save(item, mask_prediction, work_dir):
+def mask_save(item, mask_prediction, work_dir, selected_frame_indexes=None):
+    """Save predicted masks. For RefVOS Qwen3VL, masks are for 100 selected frames; use selected_frame_indexes to map to frame names."""
     vid_id = item['video_id']
     exp_id = item['exp_id']
     save_path = os.path.join(work_dir, 'Annotations', vid_id, exp_id)
     mmengine.mkdir_or_exist(save_path)
+    frame_names = item['frames']
     for id_m, mask in enumerate(mask_prediction):
+        if selected_frame_indexes is not None and id_m < len(selected_frame_indexes):
+            frame_idx = selected_frame_indexes[id_m]
+            file_name = frame_names[frame_idx] if frame_idx < len(frame_names) else f"frame_{id_m}"
+        else:
+            file_name = frame_names[id_m] if id_m < len(frame_names) else f"frame_{id_m}"
         mask = Image.fromarray(mask.astype(np.float32) * 255).convert('L')
-        file_name = item['frames'][id_m]
         save_file = os.path.join(save_path, file_name + ".png")
         mask.save(save_file)
 
@@ -58,6 +64,34 @@ DATASETS_INFO = {
         'expression_file': 'data/video_datas/mevis/valid_u/meta_expressions.json',
         'mask_file': 'data/video_datas/mevis/valid_u/mask_dict.json',
         'selected_frame_file': 'data/mevis_q_frame/valid_u/selected_frames.json'
+    },
+    # 'MEVISv2': {
+    #     'data_root': 'data/video_datas/mevisv2/valid/',
+    #     'image_folder': 'data/video_datas/mevisv2/valid/JPEGImages',
+    #     'expression_file': 'data/video_datas/mevisv2/valid/meta_expressions_v2_release.json',
+    #     'mask_file': None,
+    #     'selected_frame_file': None
+    # },
+    # 'MEVISv2_U': {
+    #     'data_root': 'data/video_datas/mevisv2/valid_u/',
+    #     'image_folder': 'data/video_datas/mevisv2/valid_u/JPEGImages',
+    #     'expression_file': 'data/video_datas/mevisv2/valid_u/meta_expressions_v2.json',
+    #     'mask_file': 'data/video_datas/mevisv2/valid_u/mask_dict.json',
+    #     'selected_frame_file': None
+    # },
+    'MEVISv2': {
+        'data_root': '/data/datasets/cv/ref_vos/mevis_v2/valid/',
+        'image_folder': '/data/datasets/cv/ref_vos/mevis_v2/valid/JPEGImages',
+        'expression_file': '/data/datasets/cv/ref_vos/mevis_v2/valid/meta_expressions_v2_release.json',
+        'mask_file': None,
+        'selected_frame_file': None
+    },
+    'MEVISv2_U': {
+        'data_root': '/data/datasets/cv/ref_vos/mevis_v2/valid_u/',
+        'image_folder': '/data/datasets/cv/ref_vos/mevis_v2/valid_u/JPEGImages',
+        'expression_file': '/data/datasets/cv/ref_vos/mevis_v2/valid_u/meta_expressions_v2.json',
+        'mask_file': '/data/datasets/cv/ref_vos/mevis_v2/valid_u/mask_dict.json',
+        'selected_frame_file': None
     },
 }
 
@@ -106,6 +140,16 @@ if __name__ == '__main__':
         _init_dist_slurm('nccl')
         rank, world_size = get_dist_info()
 
+    # Detect Qwen3VL (SaSaSa2VA): need processor for predict_forward
+    config = AutoConfig.from_pretrained(args.model_path, trust_remote_code=True)
+    is_qwen3vl = getattr(config, 'model_type', '') == 'sasasa2va_chat' and hasattr(config, 'text_config')
+    if is_qwen3vl:
+        processor = AutoProcessor.from_pretrained(args.model_path, trust_remote_code=True)
+        tokenizer = processor.tokenizer
+    else:
+        processor = None
+        tokenizer = AutoTokenizer.from_pretrained(args.model_path, trust_remote_code=True)
+
     model = AutoModel.from_pretrained(
         args.model_path,
         torch_dtype=torch.bfloat16,
@@ -114,10 +158,6 @@ if __name__ == '__main__':
         trust_remote_code=True,
     ).eval().cuda()
 
-    tokenizer = AutoTokenizer.from_pretrained(
-        args.model_path,
-        trust_remote_code=True,
-    )
     dataset_info = DATASETS_INFO[args.dataset]
 
 
@@ -147,15 +187,18 @@ if __name__ == '__main__':
     executor = concurrent.futures.ThreadPoolExecutor()
     for item in tqdm.tqdm(dataloader):
         with torch.no_grad():
-            result = model.predict_forward(
+            predict_kw = dict(
                 video=item['images'],
                 text=item['text_prompt'],
-                tokenizer=tokenizer,
                 mode=args.mode,
                 print_answer=args.print_answer,
-                # samurai=args.samurai
-                selected_fids=item.get('selected_fids', None)
+                selected_fids=item.get('selected_fids', None),
             )
+            if is_qwen3vl:
+                predict_kw['processor'] = processor
+            else:
+                predict_kw['tokenizer'] = tokenizer
+            result = model.predict_forward(**predict_kw)
 
         text_idx = 0
         text_prediction = result['prediction']
@@ -165,8 +208,9 @@ if __name__ == '__main__':
             print(text_prediction)
             mask_prediction = np.zeros((item['length'], item['ori_height'], item['ori_width']), dtype=np.uint8)
 
+        selected_frame_indexes = result.get('selected_frame_indexes', None)
         if args.submit:
-            async_func(executor, mask_save, item=item, mask_prediction=mask_prediction, work_dir=work_dir)
+            async_func(executor, mask_save, item=item, mask_prediction=mask_prediction, work_dir=work_dir, selected_frame_indexes=selected_frame_indexes)
             encoded_mask = None
         else:
             encoded_mask = mask_to_rle(mask_prediction)
