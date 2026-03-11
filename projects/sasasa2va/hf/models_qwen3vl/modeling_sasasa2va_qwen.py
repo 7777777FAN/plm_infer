@@ -150,23 +150,25 @@ class SaSaSa2VAChatModelQwen(PreTrainedModel):
                     selected_frame_indexes = [int(i * n_video / 100) for i in range(100)]
                 else:
                     selected_frame_indexes = [int(i * n_video / 100) for i in range(100)]
-                # ensure we have 100 indices (duplicate last if needed)
-                while len(selected_frame_indexes) < 100:
-                    selected_frame_indexes.append(selected_frame_indexes[-1] if selected_frame_indexes else 0)
-                selected_frame_indexes = selected_frame_indexes[:100]
                 video_selected = [video[i] for i in selected_frame_indexes]
 
-                # Align with training (sasasa2va_data_refvos.py): ref frame (every 10th) 448x448, other 9 frames 160x160 each
+                # g_pixel_values: from ALL video frames (same as InternVL), for SAM2
                 extra_pixel_values = []
+                for frame_image in video:
+                    g_image = np.array(frame_image.convert('RGB'))
+                    g_image = self.extra_image_processor.apply_image(g_image)
+                    g_image = torch.from_numpy(g_image).permute(2, 0, 1).contiguous()
+                    extra_pixel_values.append(g_image)
+                g_pixel_values = torch.stack([
+                    self.grounding_encoder.preprocess_image(pixel) for pixel in extra_pixel_values
+                ]).to(self.torch_dtype)
+
+                # content: 100 selected frames, ref 448x448 / non-ref 160x160 (align with training)
                 content = []
                 REF_SIZE = (448, 448)
                 NON_REF_SIZE = (160, 160)
                 for frame_idx, frame_image in enumerate(video_selected):
                     frame_image = frame_image.convert('RGB')
-                    g_image = np.array(frame_image)
-                    g_image = self.extra_image_processor.apply_image(g_image)
-                    g_image = torch.from_numpy(g_image).permute(2, 0, 1).contiguous()
-                    extra_pixel_values.append(g_image)
                     if frame_idx % 10 == 0:
                         frame_for_content = frame_image.resize(REF_SIZE)
                     else:
@@ -195,11 +197,9 @@ class SaSaSa2VAChatModelQwen(PreTrainedModel):
                 )
                 mm_inputs = mm_inputs.to(self.device)
 
-                g_pixel_values = torch.stack([
-                    self.grounding_encoder.preprocess_image(pixel) for pixel in extra_pixel_values
-                ]).to(self.torch_dtype)
                 num_frames = 100
                 input_dict['selected_frame_indexes'] = selected_frame_indexes
+                input_dict['mode'] = mode
 
             else:
                 ori_image_size = image.size
@@ -274,23 +274,88 @@ class SaSaSa2VAChatModelQwen(PreTrainedModel):
             seg_id=self.seg_token_idx
         )
         all_seg_hidden_states = self.text_hidden_fcs(seg_hidden_states)
+        # Align with InternVL: 10 [SEG] per 10 clips, pad/trim to 10; then frame2clip mapping
+        n_seg = all_seg_hidden_states.shape[0]
+        if n_seg != 10:
+            if n_seg > 10:
+                all_seg_hidden_states = all_seg_hidden_states[:10]
+            else:
+                last = all_seg_hidden_states[-1:].repeat(10 - n_seg, 1)
+                all_seg_hidden_states = torch.cat([all_seg_hidden_states, last], dim=0)
+        n_seg = all_seg_hidden_states.shape[0]
 
-        for seg_hidden_states in all_seg_hidden_states:
-            seg_hidden_states = seg_hidden_states.unsqueeze(0)
-            g_pixel_values = input_dict['g_pixel_values']
-            sam_states = self.grounding_encoder.get_sam2_embeddings(g_pixel_values)
-            pred_masks = self.grounding_encoder.language_embd_inference(sam_states, [seg_hidden_states] * num_frames)
-            w, h = ori_image_size
-            masks = F.interpolate(pred_masks, size=(h, w), mode='bilinear', align_corners=False)
-            masks = masks[:, 0]
-            masks = masks.sigmoid() > 0.5
-            masks = masks.cpu().numpy()
-            ret_masks.append(masks)
+        g_pixel_values = input_dict['g_pixel_values']
+        g_pixel_values_len = len(g_pixel_values)
+        selected_frame_indexes = input_dict.get('selected_frame_indexes')
+        mode = input_dict.get('mode', 'uniform')
+        if selected_frame_indexes is None:
+            selected_frame_indexes = list(range(g_pixel_values_len))
+        frame2clip, propagate = reverse_index(g_pixel_values_len, mode, selected_frame_indexes=selected_frame_indexes)
+        unsequeezed_seg_hidden_states = []
+        for idx in range(len(frame2clip)):
+            clip_idx = frame2clip[idx] if frame2clip[idx] < n_seg else n_seg - 1
+            unsequeezed_seg_hidden_states.append(all_seg_hidden_states[clip_idx].unsqueeze(0))
+
+        if mode in ['uniform_plus', 'q_frame'] and g_pixel_values_len < len(frame2clip):
+            ori_frame_len = g_pixel_values_len
+            g_pixel_values = [g_pixel_values[i] for i in selected_frame_indexes]
+        sam_states = self.grounding_encoder.get_sam2_embeddings(g_pixel_values)
+        if propagate:
+            pred_masks = self.grounding_encoder.language_embd_inference(sam_states, unsequeezed_seg_hidden_states)
+        else:
+            pred_masks = self.grounding_encoder.language_embd_inference_sasasa2va(sam_states, unsequeezed_seg_hidden_states)
+        if mode in ['uniform_plus', 'q_frame'] and g_pixel_values_len < len(frame2clip):
+            pred_masks_new = []
+            for fid in range(ori_frame_len):
+                avg_mask = torch.tensor(selected_frame_indexes, device=pred_masks.device) == fid
+                pred_masks_new.append(pred_masks[avg_mask].mean(dim=0, keepdim=True))
+            pred_masks = torch.cat(pred_masks_new, dim=0)
+        w, h = ori_image_size
+        masks = F.interpolate(pred_masks, size=(h, w), mode='bilinear', align_corners=False)
+        masks = masks[:, 0]
+        masks = masks.sigmoid() > 0.5
+        masks = masks.cpu().numpy()
+        ret_masks.append(masks)
 
         out = {'prediction': predict, 'prediction_masks': ret_masks}
         if 'selected_frame_indexes' in input_dict:
             out['selected_frame_indexes'] = input_dict['selected_frame_indexes']
         return out
+
+def reverse_index(len_frames, mode, selected_frame_indexes):
+    """
+    returns: frame2clip idx, whether to propagate (same as InternVL)
+    """
+    if len_frames == 100:
+        return [i for i in range(10) for _ in range(10)], False
+    if mode in ['wrap_around_plus', 'wrap_around']:
+        if len_frames < 100:
+            selected_frame_indexes = np.arange(100) % len_frames
+            selected_frame_indexes.sort()
+            frame2clip = []
+            for frame_index in range(len_frames):
+                positions = np.where(selected_frame_indexes == frame_index)[0]
+                first_clip_id = sorted(set(positions // 10))[0]
+                frame2clip.append(first_clip_id)
+            return frame2clip, False
+        else:
+            if mode == 'wrap_around_plus':
+                return [frame_index * 10 // len_frames for frame_index in range(len_frames)], False
+            else:
+                return [i for i in range(10) for _ in range(10)], True
+    elif mode == 'uniform_plus':
+        if len_frames < 100:
+            return [i for i in range(10) for _ in range(10)], False
+        else:
+            return [frame_index * 10 // len_frames for frame_index in range(len_frames)], False
+    elif mode == 'q_frame':
+        if len_frames < 100:
+            return [i for i in range(10) for _ in range(10)], False
+        else:
+            return [i for i in range(10) for _ in range(10)], True
+    else:
+        return [frame_index * 10 // len_frames for frame_index in range(len_frames)], False
+
 
 def get_seg_hidden_states(hidden_states, output_ids, seg_id):
     seg_mask = output_ids == seg_id

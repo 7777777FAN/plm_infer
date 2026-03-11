@@ -15,7 +15,7 @@ from third_parts.mmdet.models.utils import get_uncertain_point_coords_with_rando
 
 from peft import PeftModelForCausalLM
 
-from transformers import AutoImageProcessor, AutoVideoProcessor
+# from transformers import AutoImageProcessor, AutoVideoProcessor
 
 class Sa2VAModel(BaseModel):
     def __init__(self,

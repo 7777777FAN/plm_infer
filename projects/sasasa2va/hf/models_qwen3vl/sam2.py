@@ -357,6 +357,30 @@ class SAM2(nn.Module):
             mask_out = torch.cat(mask_out, dim=0)
         return mask_out
 
+    def language_embd_inference_sasasa2va(self, inference_state, language_embd):
+        num_frame = len(language_embd)
+        num_obj = len(language_embd[0])
+        mask_out = []
+        with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+            for frame_idx in range(num_frame):
+                frame_mask_out = []
+
+                for obj_idx in range(num_obj):
+                    _language_embd = language_embd[frame_idx][obj_idx][None][None]
+                    _, _, out_mask_logits = self.sam2_model.add_language_embd(
+                        inference_state,
+                        frame_idx,
+                        obj_idx + 100,
+                        _language_embd,
+                        inference=True,
+                    )
+                    frame_mask_out.append(out_mask_logits)
+                frame_mask_out = torch.cat(frame_mask_out, dim=1)
+                mask_out.append(frame_mask_out)
+
+            mask_out = torch.cat(mask_out, dim=0)
+        return mask_out
+
     def get_sam2_embeddings(self, images):
         return self.sam2_model.init_state(images)
 

@@ -56,43 +56,43 @@ DATASETS_INFO = {
         'image_folder': 'data/video_datas/mevis/valid/JPEGImages',
         'expression_file': 'data/video_datas/mevis/valid/meta_expressions.json',
         'mask_file': None,
-        'selected_frame_file': 'data/mevis_q_frame/valid/selected_frames.json'
+        'selected_frame_file': None
     },
     'MEVIS_U': {
         'data_root': 'data/video_datas/mevis/valid_u/',
         'image_folder': 'data/video_datas/mevis/valid_u/JPEGImages',
         'expression_file': 'data/video_datas/mevis/valid_u/meta_expressions.json',
         'mask_file': 'data/video_datas/mevis/valid_u/mask_dict.json',
-        'selected_frame_file': 'data/mevis_q_frame/valid_u/selected_frames.json'
+        'selected_frame_file': None
     },
-    # 'MEVISv2': {
-    #     'data_root': 'data/video_datas/mevisv2/valid/',
-    #     'image_folder': 'data/video_datas/mevisv2/valid/JPEGImages',
-    #     'expression_file': 'data/video_datas/mevisv2/valid/meta_expressions_v2_release.json',
-    #     'mask_file': None,
-    #     'selected_frame_file': None
-    # },
-    # 'MEVISv2_U': {
-    #     'data_root': 'data/video_datas/mevisv2/valid_u/',
-    #     'image_folder': 'data/video_datas/mevisv2/valid_u/JPEGImages',
-    #     'expression_file': 'data/video_datas/mevisv2/valid_u/meta_expressions_v2.json',
-    #     'mask_file': 'data/video_datas/mevisv2/valid_u/mask_dict.json',
-    #     'selected_frame_file': None
-    # },
     'MEVISv2': {
-        'data_root': '/data/datasets/cv/ref_vos/mevis_v2/valid/',
-        'image_folder': '/data/datasets/cv/ref_vos/mevis_v2/valid/JPEGImages',
-        'expression_file': '/data/datasets/cv/ref_vos/mevis_v2/valid/meta_expressions_v2_release.json',
+        'data_root': 'data/video_datas/mevisv2/valid/',
+        'image_folder': 'data/video_datas/mevisv2/valid/JPEGImages',
+        'expression_file': 'data/video_datas/mevisv2/valid/meta_expressions_v2_release.json',
         'mask_file': None,
         'selected_frame_file': None
     },
     'MEVISv2_U': {
-        'data_root': '/data/datasets/cv/ref_vos/mevis_v2/valid_u/',
-        'image_folder': '/data/datasets/cv/ref_vos/mevis_v2/valid_u/JPEGImages',
-        'expression_file': '/data/datasets/cv/ref_vos/mevis_v2/valid_u/meta_expressions_v2.json',
-        'mask_file': '/data/datasets/cv/ref_vos/mevis_v2/valid_u/mask_dict.json',
+        'data_root': 'data/video_datas/mevisv2/valid_u/',
+        'image_folder': 'data/video_datas/mevisv2/valid_u/JPEGImages',
+        'expression_file': 'data/video_datas/mevisv2/valid_u/meta_expressions_v2.json',
+        'mask_file': 'data/video_datas/mevisv2/valid_u/mask_dict.json',
         'selected_frame_file': None
     },
+    # 'MEVISv2': {
+    #     'data_root': '/data/datasets/cv/ref_vos/mevis_v2/valid/',
+    #     'image_folder': '/data/datasets/cv/ref_vos/mevis_v2/valid/JPEGImages',
+    #     'expression_file': '/data/datasets/cv/ref_vos/mevis_v2/valid/meta_expressions_v2_release.json',
+    #     'mask_file': None,
+    #     'selected_frame_file': None
+    # },
+    # 'MEVISv2_U': {
+    #     'data_root': '/data/datasets/cv/ref_vos/mevis_v2/valid_u/',
+    #     'image_folder': '/data/datasets/cv/ref_vos/mevis_v2/valid_u/JPEGImages',
+    #     'expression_file': '/data/datasets/cv/ref_vos/mevis_v2/valid_u/meta_expressions_v2.json',
+    #     'mask_file': '/data/datasets/cv/ref_vos/mevis_v2/valid_u/mask_dict.json',
+    #     'selected_frame_file': None
+    # },
 }
 
 

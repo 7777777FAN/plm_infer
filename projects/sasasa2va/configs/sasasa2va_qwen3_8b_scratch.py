@@ -25,7 +25,7 @@ from projects.sa2va.models.mllm.qwen3vl import Qwen3VL
 #                          PART 1  Settings                           #
 #######################################################################
 # Model
-path = '/data/pretrained_models/Qwen3-VL-8B-Instruct'
+path = '../../pre_trained/Qwen3-VL-8B-Instruct'
 # pretrained_pth = './pretrained/Sa2VA_pth/model_in25_26b.pth'
 pretrained_pth = None
 
