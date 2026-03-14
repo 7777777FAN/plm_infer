@@ -185,7 +185,6 @@ class PLM(BaseModel):
         pixel_values: Optional[torch.FloatTensor] = None,
         input_ids: Optional[torch.FloatTensor] = None,
         attention_mask: Optional[torch.LongTensor] = None,
-        image_grid_thw: Optional[torch.LongTensor] = None,
         generation_config: Optional[GenerationConfig] = None,
         **generate_kwargs,
     ) -> torch.LongTensor:
@@ -193,7 +192,6 @@ class PLM(BaseModel):
             input_ids=input_ids,
             attention_mask=attention_mask,
             pixel_values=pixel_values,
-            image_grid_thw=image_grid_thw,
             generation_config=generation_config,
             **generate_kwargs
         )

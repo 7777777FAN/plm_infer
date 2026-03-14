@@ -19,4 +19,4 @@ b = torch.rand(40*args.scale, 1*args.scale, device=device)
 
 while 1:
     a * b
-    time.sleep(0.004)
+    time.sleep(0.0016)

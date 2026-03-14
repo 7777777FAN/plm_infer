@@ -11,7 +11,7 @@ from mmengine.dist import master_only
 from .base_eval_dataset import BaseEvalDataset
 
 SEG_PROMPT = "<image>\nPlease segment {}."
-
+SEG_PROMPT_v2 = "<image>\n{} Please segment it/them."
 
 class RefVOSDataset(BaseEvalDataset):
     def __init__(self,
@@ -106,7 +106,8 @@ class RefVOSDataset(BaseEvalDataset):
         data_dict['exp_id'] = video_obj_info['exp_id']
 
         data_dict['frames'] = video_obj_info['frames']
-        data_dict['text_prompt'] = SEG_PROMPT.format(exp) if '?' not in exp else exp
+        # data_dict['text_prompt'] = SEG_PROMPT.format(exp) if '?' not in exp else exp
+        data_dict['text_prompt'] = SEG_PROMPT.format(exp) if '?' not in exp else SEG_PROMPT_v2.format(exp)
         data_dict['image_folder'] = self.image_folder
 
         data_dict['length'] = video_obj_info['length']

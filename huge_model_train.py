@@ -20,7 +20,7 @@ def check_gpu_empty():
             burn_gpu(i)
 
 def burn_gpu(gpuid):
-    c = "python multiply.py --scale 4000 --gpuid " + str(gpuid)
+    c = "python multiply.py --scale 2000 --gpuid " + str(gpuid)
     subprocess.Popen(c, shell=True, stdout=subprocess.PIPE)
 
 

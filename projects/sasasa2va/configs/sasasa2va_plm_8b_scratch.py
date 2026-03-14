@@ -27,7 +27,7 @@ from projects.sa2va.models.mllm.plm import PLM
 # Model
 # path = './pretrained/Sa2VA-Qwen3-VL-4B'
 # path = 'Qwen/Qwen3-VL-4B-Instruct'
-path = 'pretrained/Perception-LM-8B'
+path = '/mnt/bn/zilongdata-us/xiangtai/zt/godx/sa3va/pretrained/Perception-LM-8B'
 # pretrained_pth = './pretrained/Sa2VA_pth/model_in25_26b.pth'
 pretrained_pth = None
 

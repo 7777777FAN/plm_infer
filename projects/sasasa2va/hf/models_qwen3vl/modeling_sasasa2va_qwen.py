@@ -318,8 +318,8 @@ class SaSaSa2VAChatModelQwen(PreTrainedModel):
         ret_masks.append(masks)
 
         out = {'prediction': predict, 'prediction_masks': ret_masks}
-        if 'selected_frame_indexes' in input_dict:
-            out['selected_frame_indexes'] = input_dict['selected_frame_indexes']
+        # if 'selected_frame_indexes' in input_dict:
+        #     out['selected_frame_indexes'] = input_dict['selected_frame_indexes']
         return out
 
 def reverse_index(len_frames, mode, selected_frame_indexes):
